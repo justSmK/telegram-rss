@@ -19,6 +19,13 @@ ATOM_NS = "http://www.w3.org/2005/Atom"
 ET.register_namespace("", ATOM_NS)
 
 URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
+MEDIA_RE = re.compile(r"<(?:img|video|audio|iframe)\b", re.IGNORECASE)
+TELEGRAM_PLACEHOLDER_TEXT_PATTERNS = (
+    re.compile(r"\bplease\s+open\s+telegram\s+to\s+view\s+this\s+post\b", re.IGNORECASE),
+    re.compile(r"\bview\s+in\s+telegram\b", re.IGNORECASE),
+    re.compile(r"\bthis\s+media\s+is\s+not\s+supported\s+in\s+your\s+browser\b", re.IGNORECASE),
+)
+TELEGRAM_PLACEHOLDER_REASON = "telegram_placeholder"
 
 
 @dataclass(frozen=True)
@@ -219,6 +226,65 @@ def entry_strings(entry: ET.Element) -> list[str]:
     return strings
 
 
+def element_text_fragments(element: ET.Element) -> list[str]:
+    fragments: list[str] = []
+    if element.text:
+        fragments.append(element.text)
+    for child in element:
+        fragments.extend(element_text_fragments(child))
+        if child.tail:
+            fragments.append(child.tail)
+    return fragments
+
+
+def child_elements(entry: ET.Element, names: set[str]) -> list[ET.Element]:
+    return [element for element in entry if local_name(element.tag) in names]
+
+
+def visible_element_text(element: ET.Element) -> str:
+    parser = EntryHtmlParser()
+    for fragment in element_text_fragments(element):
+        parser.feed(decode_html(fragment))
+    return normalize_text(" ".join(parser.text_parts))
+
+
+def strip_telegram_placeholder_text(value: str) -> str:
+    value = normalize_text(value)
+    for pattern in TELEGRAM_PLACEHOLDER_TEXT_PATTERNS:
+        value = pattern.sub(" ", value)
+    return normalize_text(value)
+
+
+def has_telegram_placeholder_text(value: str) -> bool:
+    return any(pattern.search(value) for pattern in TELEGRAM_PLACEHOLDER_TEXT_PATTERNS)
+
+
+def element_has_media(element: ET.Element) -> bool:
+    if any(MEDIA_RE.search(decode_html(fragment)) for fragment in element_text_fragments(element)):
+        return True
+    return any(
+        local_name(candidate.tag).lower() in {"img", "video", "audio", "iframe"}
+        for candidate in element.iter()
+    )
+
+
+def is_telegram_placeholder_entry(entry: ET.Element) -> bool:
+    title_text = normalize_text(
+        " ".join(visible_element_text(element) for element in child_elements(entry, {"title"}))
+    )
+    body_elements = child_elements(entry, {"content", "description", "summary", "encoded"})
+    body_text = normalize_text(" ".join(visible_element_text(element) for element in body_elements))
+
+    if not has_telegram_placeholder_text(f"{title_text} {body_text}"):
+        return False
+
+    return (
+        not strip_telegram_placeholder_text(title_text)
+        and not strip_telegram_placeholder_text(body_text)
+        and not any(element_has_media(element) for element in body_elements)
+    )
+
+
 def extract_entry_content(entry: ET.Element) -> tuple[str, str, list[str]]:
     parser = EntryHtmlParser()
     raw_text = decode_html(" ".join(entry_strings(entry)))
@@ -304,6 +370,9 @@ def filter_reasons(entry: ET.Element, rules: list[Rule]) -> list[str]:
     raw_text, visible_text, links = extract_entry_content(entry)
     haystack = f"{raw_text} {visible_text}"
     reasons: list[str] = []
+
+    if is_telegram_placeholder_entry(entry):
+        reasons.append(TELEGRAM_PLACEHOLDER_REASON)
 
     for rule in rules:
         if any(pattern.search(haystack) for pattern in rule.text_patterns):

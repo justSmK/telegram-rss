@@ -6,6 +6,8 @@ Telegram channels → RSS (via rss-bridge).
 Generated feeds are post-processed before publishing:
 
 - `scripts/filter_feed.py` removes unwanted ad-like posts.
+- `scripts/filter_feed.py` also removes Telegram placeholder-only posts whose
+  title/body contain only "Please open Telegram..." boilerplate.
 - `scripts/normalize_feed.py` keeps entry titles and content from repeating
   the same leading Telegram text in RSS readers.
 
