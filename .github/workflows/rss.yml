@@ -144,6 +144,14 @@ jobs:
           cp style.css out/style.css
           cp channels.txt out/channels.txt
 
+      - name: Add the @contravariance feed
+        continue-on-error: true
+        run: |
+          git fetch --depth 1 origin gateway-feeds
+          git show FETCH_HEAD:contravariance.xml > contravariance.xml
+          mv contravariance.xml out/contravariance.xml
+          echo '@contravariance' >> out/channels.txt
+
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:

@@ -14,6 +14,15 @@ Generated feeds are post-processed before publishing:
 A channel that fails to update keeps its previously published feed. When no
 channel updates, the run fails and the published site stays as it is.
 
+## @contravariance
+
+The channel has no `t.me/s` preview, so RSS-Bridge cannot read it.
+`.github/workflows/contravariance.yml` reads it every 6 hours from the public
+[TelegramRSS](https://github.com/xtrime-ru/TelegramRSS) gateway `tg.i-c-a.su`
+and stores the feed in the `gateway-feeds` branch. The hourly run only copies
+that file. When the gateway fails, this workflow fails and GitHub sends an
+email; the last good feed stays published.
+
 ## Feed filtering
 
 Filtering rules live in
