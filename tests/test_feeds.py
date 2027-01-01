@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -59,6 +60,30 @@ class NormalizeTests(unittest.TestCase):
         title, content = normalized("x", message(f"{heading}<br/><br/>Solution text"))
         self.assertEqual(title, "Task one")
         self.assertIn("https://leetcode.com/problems/1", content)
+
+
+class GatewayFeedTests(unittest.TestCase):
+    def test_hashtag_title_is_replaced_by_the_first_line_of_text(self):
+        title, _ = normalized(
+            "[Video] #metal #gpu",
+            f"{PHOTO}<br/><br/>#metal #gpu<br><br><b>Ref&lt;Int&gt; physics</b><br><br>Details",
+        )
+        self.assertEqual(title, "Ref<Int> physics")
+
+    def test_rss_items_survive_both_scripts(self):
+        source = (
+            '<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0"><channel>'
+            '<atom:link rel="self" href="https://e.com/rss"/>'
+            "<item><title>Post</title><description>Text</description></item>"
+            "</channel></rss>"
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            raw, filtered, result = (Path(folder) / name for name in ("raw", "filtered", "result"))
+            raw.write_text(source, encoding="utf-8")
+            filter_feed.filter_feed(raw, filtered, "@c", None, [])
+            normalize_feed.normalize_feed(filtered, result, "@c")
+            root = ET.parse(result).getroot()
+        self.assertEqual(root.findtext("channel/item/title"), "Post")
 
 
 class FilterTests(unittest.TestCase):
