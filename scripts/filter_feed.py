@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl, unquote, urlparse
 
 
 ATOM_NS = "http://www.w3.org/2005/Atom"
-ET.register_namespace("", ATOM_NS)
+ET.register_namespace("media", "https://www.rssboard.org/media-rss")
 
 URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
 MEDIA_RE = re.compile(r"<(?:img|video|audio|iframe)\b", re.IGNORECASE)
@@ -448,6 +448,7 @@ def filter_feed(
         parent.remove(item)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    ET.register_namespace("" if local_name(root.tag) == "feed" else "atom", ATOM_NS)
     tree.write(output_path, encoding="utf-8", xml_declaration=True)
 
     if log_path:

@@ -7,6 +7,7 @@ import argparse
 import html
 import re
 import sys
+import textwrap
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -14,12 +15,14 @@ from pathlib import Path
 
 
 ATOM_NS = "http://www.w3.org/2005/Atom"
-ET.register_namespace("", ATOM_NS)
+ET.register_namespace("media", "https://www.rssboard.org/media-rss")
 
 URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
 MEDIA_RE = re.compile(r"<(?:img|video|audio|iframe)\b", re.IGNORECASE)
 HREF_RE = re.compile(r"""\bhref\s*=\s*["']([^"']*)["']""", re.IGNORECASE)
 HASHTAG_LINK_PREFIX = "?q="
+HASHTAG_TITLE_RE = re.compile(r"(?:\[\w+\]\s*)?(?:#\w+\s*)+")
+MAX_TITLE_LENGTH = 120
 MESSAGE_DIV_RE = re.compile(
     r"(?P<open><div\b(?=[^>]*\btgme_widget_message_text\b)[^>]*>)"
     r"(?P<body>.*?)"
@@ -84,6 +87,16 @@ def visible_text(fragment: str) -> str:
     parser = VisibleTextParser()
     parser.feed(html.unescape(fragment))
     return normalize_text(" ".join(parser.parts))
+
+
+def first_sentence_line(fragment: str) -> str:
+    parser = VisibleTextParser()
+    parser.feed(fragment)
+    for line in "".join(parser.parts).splitlines():
+        text = " ".join(line.split())
+        if text and not HASHTAG_TITLE_RE.fullmatch(text):
+            return textwrap.shorten(text, MAX_TITLE_LENGTH, placeholder="…")
+    return ""
 
 
 def title_text(fragment: str) -> str:
@@ -287,6 +300,12 @@ def normalize_entry(entry: ET.Element) -> bool:
         return False
 
     original_content = content.text
+    if HASHTAG_TITLE_RE.fullmatch((title.text or "").strip()):
+        line = first_sentence_line(original_content)
+        if line:
+            title.text = line
+            return True
+
     next_title: str | None = None
     next_content = original_content
 
@@ -350,6 +369,7 @@ def normalize_feed(input_path: Path, output_path: Path, channel: str) -> int:
             changed += 1
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    ET.register_namespace("" if local_name(root.tag) == "feed" else "atom", ATOM_NS)
     tree.write(output_path, encoding="utf-8", xml_declaration=True)
     return changed
 

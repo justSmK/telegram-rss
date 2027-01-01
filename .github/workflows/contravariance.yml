@@ -1,0 +1,55 @@
+name: Update @contravariance
+
+on:
+  schedule:
+    - cron: "47 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: contravariance
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Fetch and check the feed
+        run: |
+          curl -fsS --max-time 60 --retry 4 --retry-delay 30 --retry-max-time 300 --retry-all-errors \
+            "https://tg.i-c-a.su/rss/contravariance?limit=50" -o raw.xml
+          python3 scripts/filter_feed.py raw.xml filtered.xml --channel @contravariance --log filtered.log
+          python3 scripts/normalize_feed.py filtered.xml contravariance.xml --channel @contravariance
+          if [ -s filtered.log ]; then cat filtered.log; fi
+          grep -q '<item>' contravariance.xml || { echo "::error::The gateway returned no posts"; exit 1; }
+
+      - name: Store the feed in the gateway-feeds branch
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          blob=$(git hash-object -w contravariance.xml)
+          tree=$(printf '100644 blob %s\tcontravariance.xml\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "Update @contravariance feed")
+          git push --force origin "$commit:refs/heads/gateway-feeds"
+
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: write
+
+    steps:
+      - name: Reset the 60-day inactivity timer of this schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/contravariance.yml/enable"
