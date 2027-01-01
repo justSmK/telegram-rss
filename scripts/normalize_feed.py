@@ -18,6 +18,8 @@ ET.register_namespace("", ATOM_NS)
 
 URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
 MEDIA_RE = re.compile(r"<(?:img|video|audio|iframe)\b", re.IGNORECASE)
+HREF_RE = re.compile(r"""\bhref\s*=\s*["']([^"']*)["']""", re.IGNORECASE)
+HASHTAG_LINK_PREFIX = "?q="
 MESSAGE_DIV_RE = re.compile(
     r"(?P<open><div\b(?=[^>]*\btgme_widget_message_text\b)[^>]*>)"
     r"(?P<body>.*?)"
@@ -126,6 +128,24 @@ def texts_overlap(left: str, right: str) -> bool:
     return any(longer[index : index + window] == shorter for index in range(len(longer) - window + 1))
 
 
+def same_text(left: str, right: str) -> bool:
+    left_cmp = comparable_text(left)
+    return bool(left_cmp) and left_cmp == comparable_text(right)
+
+
+def text_repeated_by(text: str, title: str) -> bool:
+    text_cmp = comparable_text(text)
+    return bool(text_cmp) and f" {text_cmp} " in f" {comparable_text(title)} "
+
+
+def keeps_links(removed: str, remaining: str) -> bool:
+    remaining_links = set(HREF_RE.findall(remaining))
+    return all(
+        link in remaining_links or link.startswith(HASHTAG_LINK_PREFIX)
+        for link in HREF_RE.findall(removed)
+    )
+
+
 def child(element: ET.Element, name: str) -> ET.Element | None:
     for candidate in element:
         if local_name(candidate.tag) == name:
@@ -186,6 +206,8 @@ def split_message_heading(fragment: str) -> SplitResult | None:
     rest = first_paragraph.group("rest").lstrip()
     if not is_title_like(title) or not has_content(rest):
         return None
+    if not keeps_links(first_paragraph.group("head"), rest):
+        return SplitResult(title=title, content=fragment)
 
     updated = (
         fragment[: message.start()]
@@ -208,7 +230,7 @@ def split_link_post(fragment: str) -> SplitResult | None:
     if not message_text:
         return None
 
-    if is_url_only(message_text) or texts_overlap(message_title, preview.title):
+    if is_url_only(message_text) or text_repeated_by(message_title, preview.title):
         title = preview.title
     elif is_title_like(message_title):
         title = message_title
@@ -216,7 +238,7 @@ def split_link_post(fragment: str) -> SplitResult | None:
         return None
 
     updated = fragment[: message.start()] + fragment[message.end() :]
-    if not has_content(updated):
+    if not has_content(updated) or not keeps_links(message.group("body"), updated):
         return None
 
     return SplitResult(title=title, content=updated)
@@ -228,11 +250,11 @@ def remove_duplicate_message(fragment: str, title: str) -> str:
         return fragment
 
     message_text = visible_text(message.group("body"))
-    if not texts_overlap(title, message_text):
+    if not same_text(title, message_text):
         return fragment
 
     updated = fragment[: message.start()] + fragment[message.end() :]
-    if not has_content(updated):
+    if not has_content(updated) or not keeps_links(message.group("body"), updated):
         return fragment
 
     return updated
