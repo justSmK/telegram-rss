@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Configure GitHub Pages
+        id: pages
         uses: actions/configure-pages@v6
 
       - name: Start RSS-Bridge container
@@ -54,7 +55,10 @@ jobs:
           docker exec rss-bridge ls -la /config
 
       - name: Generate feeds from Telegram channels
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
         run: |
+          refreshed=0
           mkdir -p out
           # очищаем лог ошибок на этот запуск
           : > out/_errors.log
@@ -96,6 +100,7 @@ jobs:
                     rm -f "$TMP_FILE" "$FILTERED_FILE"
                     echo "OK: ${CHANNEL} (attempt ${attempt})"
                     success=true
+                    refreshed=$((refreshed + 1))
                     break
                   else
                     echo "POSTPROCESS_FAIL: ${CHANNEL} (attempt ${attempt})" | tee -a out/_errors.log
@@ -115,11 +120,22 @@ jobs:
 
             if [ "$success" = false ]; then
               echo "GIVE UP: ${CHANNEL} after 2 attempts" | tee -a out/_errors.log
+              if curl -fsS --max-time 30 "${PAGES_URL%/}/${SAFE_NAME}.xml" -o "$TMP_FILE"; then
+                mv "$TMP_FILE" "out/${SAFE_NAME}.xml"
+                echo "KEPT PREVIOUS: ${CHANNEL}" | tee -a out/_errors.log
+              else
+                rm -f "$TMP_FILE"
+              fi
             fi
 
             # лёгкий rate limit между каналами
             sleep 1
           done < channels.txt
+
+          if [ "$refreshed" -eq 0 ]; then
+            echo "::error::No channel was refreshed, keeping the published site"
+            exit 1
+          fi
 
       - name: Prepare Pages output
         run: |
@@ -214,3 +230,16 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: write
+
+    steps:
+      - name: Reset the 60-day inactivity timer of this schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/rss.yml/enable"
