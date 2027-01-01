@@ -8,8 +8,11 @@ Generated feeds are post-processed before publishing:
 - `scripts/filter_feed.py` removes unwanted ad-like posts.
 - `scripts/filter_feed.py` also removes Telegram placeholder-only posts whose
   title/body contain only "Please open Telegram..." boilerplate.
-- `scripts/normalize_feed.py` keeps entry titles and content from repeating
-  the same leading Telegram text in RSS readers.
+- `scripts/normalize_feed.py` moves a post heading into the entry title. Text is
+  dropped from the content only when the title or a link preview repeats all of it.
+
+A channel that fails to update keeps its previously published feed. When no
+channel updates, the run fails and the published site stays as it is.
 
 ## Feed filtering
 

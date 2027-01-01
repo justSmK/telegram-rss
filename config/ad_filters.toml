@@ -11,13 +11,6 @@
 # - link_domain_patterns: regexes checked against URL hosts.
 
 [[rules]]
-id = "unsupported_media"
-description = "Telegram circle/video placeholders that RSS readers cannot render."
-text_patterns = [
-  "This media is not supported in your browser",
-]
-
-[[rules]]
 id = "erid"
 description = "Russian ad token. Treat as guaranteed advertising when present in text or links."
 text_patterns = [
@@ -41,12 +34,14 @@ text_patterns = [
 id = "giveaway"
 description = "Giveaways and prize draws are treated as advertising."
 text_patterns = [
-  "розыгрыш",
+  "розыгрыш.{0,80}(?:участ|приз|победител|билет|подар|услови|итог|заверш)",
+  "(?:участ|приз|победител|билет|подар|услови|итог|объявля|провод|устраива|запуска).{0,80}розыгрыш",
   "розыгрыва\\w*",
   "разыгрыва\\w*",
   "разыгра(?:ем|ют|ли|ть)",
   "giveaway",
-  "выигра(?:й|йте|ть|ете)",
+  "выиграй(?:те)?\\b",
+  "(?:чтобы|можно|шанс|возможность)\\s+выиграть(?!\\s+(?:в\\s+)?(?:игр|парти|матч))",
   "победител\\w*.{0,80}(?:получ|забер|приз|подар)",
   "приз\\w*.{0,80}(?:получ|забер|победител)",
   "дарим.{0,80}(?:доступ|билет|подпис|промокод|сертификат|книг|курс)",
@@ -62,7 +57,9 @@ text_patterns = [
   "минимальн\\w*\\s+цен\\w*\\s+участ",
   "цена\\s+участ",
   "стоимост\\w*\\s+участ",
-  "промокод",
+  "по\\s+промокоду",
+  "промокод\\w*[\\s:«\"—-]+[a-z0-9_]{3,}",
+  "промокод\\w*.{0,30}(?:скидк|\\d+\\s*%)",
   "скидк\\w*.{0,50}(?:%|промокод|билет|участ|курс)",
   "(?:получишь|получите|доступ|курс|материалы|подписка|пакет).{0,120}за\\s+\\d+\\s*(?:₽|руб|\\$|€)",
 ]

@@ -269,18 +269,14 @@ def element_has_media(element: ET.Element) -> bool:
 
 
 def is_telegram_placeholder_entry(entry: ET.Element) -> bool:
-    title_text = normalize_text(
-        " ".join(visible_element_text(element) for element in child_elements(entry, {"title"}))
-    )
     body_elements = child_elements(entry, {"content", "description", "summary", "encoded"})
     body_text = normalize_text(" ".join(visible_element_text(element) for element in body_elements))
 
-    if not has_telegram_placeholder_text(f"{title_text} {body_text}"):
+    if not has_telegram_placeholder_text(body_text):
         return False
 
     return (
-        not strip_telegram_placeholder_text(title_text)
-        and not strip_telegram_placeholder_text(body_text)
+        not strip_telegram_placeholder_text(body_text)
         and not any(element_has_media(element) for element in body_elements)
     )
 
