@@ -20,8 +20,9 @@ The channel has no `t.me/s` preview, so RSS-Bridge cannot read it.
 `.github/workflows/contravariance.yml` reads it every 6 hours from the public
 [TelegramRSS](https://github.com/xtrime-ru/TelegramRSS) gateway `tg.i-c-a.su`
 and stores the feed in the `gateway-feeds` branch. The hourly run only copies
-that file. When the gateway fails, this workflow fails and GitHub sends an
-email; the last good feed stays published.
+that file. When the gateway fails, the last good feed stays published and the
+run ends with a warning. Once that feed is 48 hours old, the run fails and
+GitHub sends an email.
 
 ## Feed filtering
 
