@@ -21,8 +21,12 @@ The channel has no `t.me/s` preview, so RSS-Bridge cannot read it.
 [TelegramRSS](https://github.com/xtrime-ru/TelegramRSS) gateway `tg.i-c-a.su`
 and stores the feed in the `gateway-feeds` branch. The hourly run only copies
 that file. When the gateway fails, the last good feed stays published and the
-run ends with a warning. Once that feed is 48 hours old, the run fails and
+run ends with a warning. After 48 hours without an answer the run fails and
 GitHub sends an email.
+
+The gateway skips some posts. `scripts/add_widget_posts.py` finds them by number
+in Telegram's own post widget, which shows the date of a post but not its text,
+and adds them as links. This works while the gateway is down too.
 
 ## Feed filtering
 
