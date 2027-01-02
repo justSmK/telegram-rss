@@ -21,15 +21,28 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Fetch and check the feed
+        id: feed
         run: |
+          gateway_failed() {
+            git fetch -q --depth 1 origin gateway-feeds
+            hours=$(( ($(date +%s) - $(git log -1 --format=%ct FETCH_HEAD)) / 3600 ))
+            if [ "$hours" -ge 48 ]; then
+              echo "::error::$1, the last good feed is $hours hours old"
+              exit 1
+            fi
+            echo "::warning::$1, the last good feed is $hours hours old, this run fails from 48"
+            exit 0
+          }
           curl -fsS --max-time 60 --retry 4 --retry-delay 30 --retry-max-time 300 --retry-all-errors \
-            "https://tg.i-c-a.su/rss/contravariance?limit=50" -o raw.xml
+            "https://tg.i-c-a.su/rss/contravariance?limit=50" -o raw.xml || gateway_failed "The gateway does not answer"
           python3 scripts/filter_feed.py raw.xml filtered.xml --channel @contravariance --log filtered.log
           python3 scripts/normalize_feed.py filtered.xml contravariance.xml --channel @contravariance
           if [ -s filtered.log ]; then cat filtered.log; fi
-          grep -q '<item>' contravariance.xml || { echo "::error::The gateway returned no posts"; exit 1; }
+          grep -q '<item>' contravariance.xml || gateway_failed "The gateway returned no posts"
+          echo "fresh=true" >> "$GITHUB_OUTPUT"
 
       - name: Store the feed in the gateway-feeds branch
+        if: steps.feed.outputs.fresh == 'true'
         env:
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
