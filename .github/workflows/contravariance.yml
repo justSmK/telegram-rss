@@ -23,27 +23,29 @@ jobs:
       - name: Fetch and check the feed
         id: feed
         run: |
-          gateway_failed() {
+          keep_last_feed() {
+            echo "::warning::$1, keeping the last good feed"
             git fetch -q --depth 1 origin gateway-feeds
-            hours=$(( ($(date +%s) - $(git log -1 --format=%ct FETCH_HEAD)) / 3600 ))
-            if [ "$hours" -ge 48 ]; then
-              echo "::error::$1, the last good feed is $hours hours old"
-              exit 1
-            fi
-            echo "::warning::$1, the last good feed is $hours hours old, this run fails from 48"
+            git show FETCH_HEAD:contravariance.xml > contravariance.xml
+            echo "answered=$(git log -1 --format=%at FETCH_HEAD)" >> "$GITHUB_OUTPUT"
             exit 0
           }
           curl -fsS --max-time 60 --retry 4 --retry-delay 30 --retry-max-time 300 --retry-all-errors \
-            "https://tg.i-c-a.su/rss/contravariance?limit=50" -o raw.xml || gateway_failed "The gateway does not answer"
+            "https://tg.i-c-a.su/rss/contravariance?limit=50" -o raw.xml || keep_last_feed "The gateway does not answer"
           python3 scripts/filter_feed.py raw.xml filtered.xml --channel @contravariance --log filtered.log
           python3 scripts/normalize_feed.py filtered.xml contravariance.xml --channel @contravariance
           if [ -s filtered.log ]; then cat filtered.log; fi
-          grep -q '<item>' contravariance.xml || gateway_failed "The gateway returned no posts"
-          echo "fresh=true" >> "$GITHUB_OUTPUT"
+          grep -q '<item>' contravariance.xml || keep_last_feed "The gateway returned no posts"
+          echo "answered=$(date +%s)" >> "$GITHUB_OUTPUT"
 
+      - name: Add the posts that the gateway lacks
+        run: python3 scripts/add_widget_posts.py contravariance.xml --channel @contravariance
+
+      # The author date is when the gateway last answered; the last step counts from it.
       - name: Store the feed in the gateway-feeds branch
-        if: steps.feed.outputs.fresh == 'true'
+        if: ${{ !cancelled() && steps.feed.outcome == 'success' }}
         env:
+          GIT_AUTHOR_DATE: "@${{ steps.feed.outputs.answered }} +0000"
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
@@ -53,6 +55,13 @@ jobs:
           tree=$(printf '100644 blob %s\tcontravariance.xml\n' "$blob" | git mktree)
           commit=$(git commit-tree "$tree" -m "Update @contravariance feed")
           git push --force origin "$commit:refs/heads/gateway-feeds"
+
+      - name: Fail when the gateway has not answered for 48 hours
+        env:
+          ANSWERED: ${{ steps.feed.outputs.answered }}
+        run: |
+          hours=$(( ($(date +%s) - ANSWERED) / 3600 ))
+          [ "$hours" -lt 48 ] || { echo "::error::The gateway has not answered for $hours hours"; exit 1; }
 
   keepalive:
     if: github.event_name == 'schedule'
