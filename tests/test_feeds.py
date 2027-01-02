@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import add_widget_posts
 import filter_feed
 import normalize_feed
 
@@ -84,6 +85,47 @@ class GatewayFeedTests(unittest.TestCase):
             normalize_feed.normalize_feed(filtered, result, "@c")
             root = ET.parse(result).getroot()
         self.assertEqual(root.findtext("channel/item/title"), "Post")
+
+
+def widget_page(number, date):
+    return (
+        f'<div class="tgme_widget_message js-widget_message" data-post="c/{number}">'
+        "Please open Telegram to view this post"
+        f'<time datetime="{date}" class="datetime">Dec 31</time></div>'
+    )
+
+
+def gateway_feed(*numbers):
+    links = ["https://t.me/advertiser/99", *(f"https://t.me/c/{number}" for number in numbers)]
+    items = "".join(f"<item><title>Text</title><link>{link}</link></item>" for link in links)
+    return ET.fromstring(f"<rss><channel>{items}</channel></rss>")
+
+
+class WidgetPostTests(unittest.TestCase):
+    def test_posts_the_gateway_skipped_become_links_between_and_above_its_own(self):
+        pages = {
+            28: widget_page(28, "2026-07-15T14:37:48+00:00"),
+            50: widget_page(50, "2026-12-31T21:30:00+00:00"),
+        }
+        deleted = '<div class="tgme_widget_message_error" dir="auto">Post not found</div>'
+        feed = gateway_feed(30, 27)
+        add_widget_posts.add_missing_posts(
+            feed, "c", lambda url: pages.get(int(url.split("/")[-1].split("?")[0]), deleted)
+        )
+        self.assertEqual(
+            [(item.findtext("link"), item.findtext("title")) for item in feed.iter("item")],
+            [
+                ("https://t.me/advertiser/99", "Text"),
+                ("https://t.me/c/50", "Пост от 1 января, открыть в Telegram"),
+                ("https://t.me/c/30", "Text"),
+                ("https://t.me/c/28", "Пост от 15 июля, открыть в Telegram"),
+                ("https://t.me/c/27", "Text"),
+            ],
+        )
+
+    def test_unknown_page_is_an_error_and_not_a_deleted_post(self):
+        with self.assertRaises(ValueError):
+            add_widget_posts.add_missing_posts(gateway_feed(30), "c", lambda url: "<html></html>")
 
 
 class FilterTests(unittest.TestCase):
